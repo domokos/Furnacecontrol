@@ -62,6 +62,24 @@ class TestCombinedHeating < Sim::TestCase
                   'gas boiler on', 'heat pump on'], happened
   end
 
+  test 'Filling: every valve is commanded on its device, also the hot water valve that is at rest already' do
+    start_filling
+
+    assert_equal :on, @rig.buffer_valve.commands.last
+    assert_equal :on, @rig.boiler_valve.commands.last
+    assert_equal :off, @rig.hw_valve.commands.last
+    assert @rig.buffer_valve.on?
+    assert @rig.boiler_valve.on?
+    assert @rig.hw_valve.off?
+  end
+
+  test 'Feeding from the buffer: the buffer valves stay on so that the heating takes its water from the buffer' do
+    start_feeding
+
+    assert @rig.buffer_valve.on?
+    assert_equal :on, @rig.buffer_valve.commands.last
+  end
+
   test 'Same target: the heat pump and the gas boiler get the identical value' do
     start_filling
     happened = @rig.from_now

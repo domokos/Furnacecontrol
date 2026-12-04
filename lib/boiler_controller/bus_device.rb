@@ -174,6 +174,16 @@ module BusDevice
       delayed_close(delay)
     end
 
+    # Write the state to the device even if it is the state known here.
+    # Unlike on and off this never skips the write: it waits if the device
+    # is just being checked.
+    def force(new_state)
+      @state_semaphore.synchronize do
+        @state = new_state
+        write_device(new_state == :on ? 1 : 0)
+      end
+    end
+
     private
 
     # Write the value of the parameter to the device on the bus

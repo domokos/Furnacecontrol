@@ -251,10 +251,12 @@ class BufferHeat
 
     @logger.info("Changing relay state: '#{@relay_state}' => '#{config}'")
 
+    # Every valve is written to its device, even the ones
+    # believed to be in position already
     positions = RELAY_CONFIGS[config]
-    switch_valve(@hw_valve, positions[:hw])
-    switch_valve(@bufferbypass_valve, positions[:buffer])
-    switch_valve(@boiler_path_valve, positions[:boiler_path])
+    @hw_valve.force(positions[:hw])
+    @bufferbypass_valve.force(positions[:buffer])
+    @boiler_path_valve.force(positions[:boiler_path])
     @relay_state = config
 
     @logger.debug('Waiting for relays to move into new position')
@@ -387,10 +389,6 @@ class BufferHeat
   end
 
   private
-
-  def switch_valve(valve, position)
-    position == :on ? valve.on : valve.off
-  end
 
   # Update internal states
   def update_states

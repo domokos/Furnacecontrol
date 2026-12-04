@@ -140,6 +140,16 @@ module Sim
       @state = :off
       @journal.record("#{@name} off after #{delay} s")
     end
+
+    # Every command sent to the device, including the ones not changing it
+    def commands
+      @commands ||= []
+    end
+
+    def force(new_state)
+      commands << new_state
+      new_state == :on ? on : off
+    end
   end
 
   # A temperature sensor on the home bus
