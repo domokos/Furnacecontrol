@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require '/usr/local/lib/boiler_controller/buscomm'
-require '/usr/local/lib/boiler_controller/globals'
+require_relative 'buscomm'
+require_relative 'globals'
 require 'rubygems'
 require 'robustthread'
 

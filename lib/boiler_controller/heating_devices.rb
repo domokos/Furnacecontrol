@@ -46,7 +46,7 @@ class HeatingController
       BusDevice::TempSensor.new(@homebus_device_base, 'Heating return temperature',
                                 'On the return piping before the buffer',
                                 @config[:mixer_controller_dev_addr],
-                                @config[:mixer_fwd_sensor_reg_addr],
+                                @config[:heat_return_sensor_reg_addr],
                                 DRY_RUN, @config[:mixer_forward_mock_temp])
     @forward_sensor =
       BusDevice::TempSensor.new(@homebus_device_base, 'Forward boiler temperature',
@@ -145,7 +145,7 @@ class HeatingController
   def create_valueprocs
     # Create the is_HW or valve movement proc for the floor PWM thermostats
     @is_hw_or_valve_proc = proc {
-      determine_power_needed == :HW || @moving_valves_required || !@buffer_heater.hp_outputs_power
+      determine_power_needed == :HW || @moving_valves_required || !@buffer_heater.heat_available?
     }
 
     # Create the value proc for the basement thermostat. Lambda is used
@@ -201,7 +201,15 @@ class HeatingController
     @living_thermostat =
       BoilerBase::SymmetricThermostat.new(@living_sensor, 0.3, 0.0, 15)
     @hw_thermostat =
-      BoilerBase::ASymmetricThermostat.new(@hw_sensor, 2, 0, 0.0, 8)
+      BoilerBase::ASymmetricThermostat\
+      .new(@hw_sensor,
+           @config[:hw_thermostat_down_hysteresis],
+           @config[:hw_thermostat_up_hysteresis], 0.0, 8)
+    # Decides the HW target and if the gas boiler joins HW production
+    @hw_policy = HotWaterPolicy.new(@hw_thermostat, @config)
+    # Decides if the gas boiler joins the heat pump in heating. It has a
+    # thermostat of its own, independent of the ones below.
+    @heat_source_selector = HeatSourceSelector.new(@external_sensor, @config)
     @floor_thermostat =
       BoilerBase::SymmetricThermostat.new(@external_sensor,
                                           @config[:floor_hysteresis],
@@ -271,10 +279,11 @@ class HeatingController
            @config[:mixer_controller_dev_addr],
            @config[:mixer_usebuffer_reg_addr], DRY_RUN, :init_from_device)
 
-    # Create buffer bypass valves
-    @hw_hp_only_valve = \
+    # Create the valve leading the water through the gas boiler when on.
+    # The gas boiler is bypassed when it is off.
+    @boiler_path_valve = \
       BusDevice::Switch\
-      .new(@homebus_device_base, 'Forward three-way valve',
+      .new(@homebus_device_base, 'Gas boiler path three-way valve',
            'After the heat exchanger before Gas boiler - HW_HP_ONLY Contact on mixer controller board',
            @config[:mixer_controller_dev_addr],
            @config[:mixer_hp_hw_only_valve_reg_addr], DRY_RUN, :init_from_device)
@@ -379,6 +388,9 @@ class HeatingController
   end
 
   def create_controllers
+    # Create the heat pump
+    @heatpump = HeatPump.new(@config)
+
     # Create the BufferHeat controller
     @buffer_heater = \
       BufferHeat\
@@ -388,7 +400,8 @@ class HeatingController
            @heater_relay, @hp_relay, @hp_dhw_wiper,
            @hydr_shift_pump, @hot_water_pump, @hw_watertemp,
            @heating_watertemp,
-           @config)
+           @config,
+           heatpump: @heatpump, boiler_path_valve: @boiler_path_valve)
 
     # Create the Mixer controller
     @mixer_controller = \

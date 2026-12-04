@@ -1,9 +1,6 @@
 # frozen_string_literal: true
 
-require '/usr/local/lib/boiler_controller/buscomm'
-require '/usr/local/lib/boiler_controller/globals'
-require '/usr/local/lib/boiler_controller/bus_device'
-require '/usr/local/lib/boiler_controller/buffer_sm'
+require_relative 'globals'
 require 'rubygems'
 
 module BoilerBase

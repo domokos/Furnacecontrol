@@ -1,6 +1,17 @@
 # frozen_string_literal: true
 
+require_relative 'globals'
+
 module HPBase
+  # Round a water temperature up to the 0.5 C grid the heat pump accepts
+  def self.round_target(temp)
+    tenths = (temp.round(1) * 10).round(0)
+    return tenths / 10.0 if (tenths % 5).zero?
+
+    rounded = tenths.round(-1)
+    (rounded > tenths ? rounded : rounded + 5) / 10.0
+  end
+
   # Direct Discrete inputs logger
   class ModbusDiscreteInputsLogger
     def initialize(busmutex, hp_device, logger)

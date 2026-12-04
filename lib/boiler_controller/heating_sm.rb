@@ -77,8 +77,8 @@ module HeatingStates
       # Stop the mixer controller
       controller.mixer_controller.stop_control
 
-      # Set the buffer for direct connection
-      controller.buffer_heater.set_relays(:normal)
+      # Through the gas boiler into the buffer
+      controller.buffer_heater.set_relays(:buffer)
 
       # Hydr shift pump on
       controller.hydr_shift_pump.on
@@ -106,8 +106,8 @@ module HeatingStates
       # Signal heater to turn off
       controller.buffer_heater.mode = :off
 
-      # Set the buffer for direct connection
-      controller.buffer_heater.set_relays(:hw)
+      # Through the gas boiler into the HW tank
+      controller.buffer_heater.set_relays(:hw_boiler)
 
       # Stop the mixer controller
       controller.mixer_controller.stop_control

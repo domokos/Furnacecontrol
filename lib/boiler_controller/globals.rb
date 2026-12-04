@@ -128,10 +128,12 @@ module Globals
   class TimerSec
     attr_reader :name
 
-    def initialize(timer_time, name)
+    # The clock only needs to respond to now - simulations pass their own
+    def initialize(timer_time, name, clock = Time)
       @name = name
       @timer_time = timer_time
-      @start_ts = Time.now - @timer_time
+      @clock = clock
+      @start_ts = @clock.now - @timer_time
     end
 
     def timer=(timer_time)
@@ -139,30 +141,30 @@ module Globals
     end
 
     def start
-      @start_ts = Time.now if expired?
+      @start_ts = @clock.now if expired?
     end
 
     def sec_left
-      expired? ? 0 : (Time.now - @start_ts).to_i
+      expired? ? 0 : (@clock.now - @start_ts).to_i
     end
 
     def expire
-      @start_ts = Time.now - @timer_time
+      @start_ts = @clock.now - @timer_time
     end
 
     def expired?
-      (Time.now - @start_ts).to_i >= @timer_time
+      (@clock.now - @start_ts).to_i >= @timer_time
     end
 
     def reset
-      @start_ts = Time.now
+      @start_ts = @clock.now
     end
   end
 
   # A general timer
   class TimerGeneral < TimerSec
     def expired?
-      (Time.now - @start_ts) >= @timer
+      (@clock.now - @start_ts) >= @timer
     end
   end
 

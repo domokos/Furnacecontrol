@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require '/usr/local/lib/boiler_controller/hp_base'
+require_relative 'hp_base'
 require 'rmodbus'
 
 # class of the Heat Pump
@@ -79,9 +79,10 @@ class HeatPump
 
   # Heating target temp
   def heating_targettemp=(new_targettemp)
-    return if up_to_nearest_five((new_targettemp.round(1) * 10).round(0)) == @heating_targettemp
+    rounded = (HPBase.round_target(new_targettemp) * 10).round(0)
+    return if rounded == @heating_targettemp
 
-    @heating_targettemp = up_to_nearest_five((new_targettemp.round(1) * 10).round(0))
+    @heating_targettemp = rounded
     @logger.debug("Setting HP target watertemp to #{@heating_targettemp/10.0}")
     @busmutex.synchronize\
      { @hp_device.holding_registers[@config[:hp_heating_zone1_setpoint_addr]] = @heating_targettemp }
@@ -92,13 +93,6 @@ class HeatPump
   end
 
   private
-
-  def up_to_nearest_five(num)
-    return num if (num % 5).zero?
-
-    rounded = num.round(-1)
-    rounded > num ? rounded : rounded + 5
-  end
 
   def create_sensors
     @forward_temp_sensor = HPBase::HPSensor.new(@busmutex,

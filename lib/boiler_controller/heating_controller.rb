@@ -1,8 +1,12 @@
 # frozen_string_literal: true
 
-require '/usr/local/lib/boiler_controller/boiler_base'
-require '/usr/local/lib/boiler_controller/heating_sm'
-require '/usr/local/lib/boiler_controller/buffer_heat'
+require_relative 'bus_device'
+require_relative 'boiler_base'
+require_relative 'heating_sm'
+require_relative 'heatpump'
+require_relative 'buffer_heat'
+require_relative 'heat_source_selector'
+require_relative 'hot_water_policy'
 require 'rubygems'
 
 # Class of the heating controller
@@ -41,7 +45,7 @@ class HeatingController
     @homebus_device_base = BusDevice::DeviceBase\
                            .new(@config)
 
-    require '/usr/local/lib/boiler_controller/heating_devices'
+    require_relative 'heating_devices'
 
     create_pumps
 
@@ -127,34 +131,27 @@ class HeatingController
       # posthw based on operating mode
 
       if power_needed[:power] == :NONE
-        @logger.debug('Need power is: NONE turning off')
-        @heating_sm.turnoff
-      end
-=begin
-      if power_needed[:power] == :NONE
-        case buffer_heater.state
-        when @mode == :mode_Heat_HW && :HW
-          @logger.debug('Need power is: NONE coming from HW in Heat_HW mode')
-          # Turn off the heater
+        # The heat left in the gas boiler needs to be carried away
+        case buffer_heater.boiler_residual_heat
+        when :heating
+          @logger.debug('Need power is: NONE coming from filling the buffer')
           @heating_sm.postheat
-        when @mode == :mode_HW && :HW
-          @logger.debug('Need power is: NONE coming from HW in HW mode')
-          # Turn off the heater
-          @heating_sm.posthw
-        when :normal
-          @logger.debug('Need power is: NONE coming from normal heating')
-          # Turn off the heater
-          @heating_sm.postheat
-        when :frombuffer
-          @logger.debug('Need power is: NONE coming from heat from buffer')
-          # Turn off the heater
-          @heating_sm.turnoff
+        when :hw
+          if @mode == :mode_Heat_HW
+            @logger.debug('Need power is: NONE coming from boiler assisted '\
+                          'HW in Heat_HW mode')
+            @heating_sm.postheat
+          else
+            @logger.debug('Need power is: NONE coming from boiler assisted '\
+                          'HW in HW mode')
+            @heating_sm.posthw
+          end
         else
-          raise 'Unexpected heater state in '\
-                "evaluate_state_change: #{buffer_heater.state}"
+          @logger.debug('Need power is: NONE turning off')
+          @heating_sm.turnoff
         end
       end
-=end
+
     when :postheating
       # Evaluating postheating state:
       # If Delta T on the Boiler drops below 5 C then -> off
@@ -210,6 +207,7 @@ class HeatingController
     @cold_outside_thermostat.update
     @floor_thermostat.update
     @mode_thermostat.update
+    @heat_source_selector.update
 
     @defrost = buffer_heater.heatpump.fan_rpm.zero? &&
                buffer_heater.heatpump.compressor_rpm.zero? &&
@@ -304,6 +302,8 @@ class HeatingController
 
     @floor_thermostat.threshold = @config[:floor_heating_threshold]
 
+    @hw_policy.update_config
+
     # Update watertemp Polycurves
     @heating_watertemp_polycurve.load(@config[:heating_watertemp_polycurve])
     @floor_watertemp_polycurve.load(@config[:floor_watertemp_polycurve])
@@ -315,13 +315,19 @@ class HeatingController
       @mode = new_mode
     end
 
+    # Set HW target temp only when in HW mode to avoid sneak climbing of
+    # HW target. The target is higher when the gas boiler joins HW production.
+    hw_plain_target = @hw_watertemp_polycurve\
+                      .float_value(@floor_thermostat.temp)
+    if power_needed[:power] == :HW
+      @hw_policy.producing(hw_plain_target)
+    else
+      @hw_policy.idle(hw_plain_target)
+    end
+
     case power_needed[:power]
     when :HW
       # Leave the heating wiper where it is.
-      # Set HW target temp only when in HW mode to avoid
-      # sneak climbing of HW target
-      @hw_thermostat.threshold = @hw_watertemp_polycurve\
-                                 .float_value(@floor_thermostat.temp)
 
     when :RAD
       @target_boiler_temp = @heating_watertemp_polycurve\
@@ -360,6 +366,8 @@ class HeatingController
 
     case power_needed[:power]
     when :HW
+      # The gas boiler may join in at any time during the HW run
+      @buffer_heater.hw_boiler_assist = @hw_policy.boiler_joined
       return unless changed
 
       # Set mode of the heater
@@ -367,6 +375,9 @@ class HeatingController
       @buffer_heater.mode = :HW
       @mixer_controller.pause
     when :RAD, :RADFLOOR, :FLOOR
+      # Heat pump alone or together with the gas boiler when it is cold
+      @buffer_heater.heat_source = @heat_source_selector.source
+
       # Set mode and required water temperature of the boiler
       @logger.trace("Setting heater target temp to: #{@target_boiler_temp}")
       @buffer_heater.set_target(@target_boiler_temp,\
@@ -598,9 +609,9 @@ class HeatingController
     relay_movement_thread = Thread.new do
       Thread.current[:name] = 'Relay movement thread'
       5.times do
-        @buffer_heater.set_relays(:normal)
+        @buffer_heater.set_relays(:hpdirect)
         sleep 10
-        @buffer_heater.set_relays(:hw)
+        @buffer_heater.set_relays(:hw_boiler)
       end
     end
 
@@ -627,7 +638,7 @@ class HeatingController
       @living_floor_valve.open
       @upstairs_floor_valve.open
 
-      @buffer_heater.set_relays(:normal)
+      @buffer_heater.set_relays(:buffer)
 
       @radiator_pump.on
       @floor_pump.on
@@ -655,7 +666,7 @@ class HeatingController
 
     sleep 2
 
-    @buffer_heater.set_relays(:normal)
+    @buffer_heater.set_relays(:hpdirect)
 
     @move_logfile = File.new(@config[:magnetic_valve_movement_logfile], 'a+')
     @move_logfile.write(Time.now.to_s)
@@ -752,6 +763,9 @@ class HeatingController
                           "#{(@cold_outside_thermostat.value * 100).round(0)}%")
     @heating_logger.debug("\nBoiler relay: #{@heater_relay.state}")
     @heating_logger.debug("\nHP relay: #{@hp_relay.state}")
+    @heating_logger.debug("Heat source: #{@buffer_heater.heat_source}")
+    @heating_logger.debug('HW with gas boiler: '\
+                          "#{@hw_policy.boiler_joined}")
     @heating_logger.debug('Boiler required temperature: '\
                           "#{@heating_watertemp.temp_required.round(2)}")
     @heating_logger.debug("LOGITEM END\n")
@@ -804,6 +818,13 @@ class HeatingController
   def shutdown
     # Turn off the heater
     @heating_sm.turnoff
+
+    # Leave the valves at rest: the gas boiler and the buffer bypassed.
+    # A controller version not handling the gas boiler path valve
+    # leaves it in the position it finds it at startup.
+    @buffer_heater.set_relays(:hpdirect)
+    @logger.info('Valves are at rest')
+
     @logger.info('Shutdown complete. '\
                  "Shutdown reason: #{@config.shutdown_reason}")
     command = "rm -f #{@config.pidpath}"
