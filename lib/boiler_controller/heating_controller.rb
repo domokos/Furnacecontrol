@@ -21,7 +21,7 @@ class HeatingController
               :upstairs_thermostat, :basement_thermostat,
               :cold_outside_thermostat,
               :mode_thermostat, :target_boiler_temp,
-              :sm_relax_timer, :defrost,
+              :sm_relax_timer,
               :logger, :config, :state_history
 
   def initialize(config)
@@ -34,7 +34,6 @@ class HeatingController
     @logger = config.logger.app_logger
     @heating_logger = config.logger.heating_logger
     @config = config
-    @defrost = false
 
     read_config
 
@@ -54,6 +53,9 @@ class HeatingController
     create_valueprocs
 
     create_devices
+
+    # Follow what the heat pump is doing, a defrost among others
+    @buffer_heater.heatpump.start_phase_detection(@hp_relay)
 
     # Create the heating state machine
     @heating_sm = HeatingStates::HeatingSM.new(self)
@@ -208,10 +210,6 @@ class HeatingController
     @floor_thermostat.update
     @mode_thermostat.update
     @heat_source_selector.update
-
-    @defrost = buffer_heater.heatpump.fan_rpm.zero? &&
-               buffer_heater.heatpump.compressor_rpm.zero? &&
-               buffer_heater.hp_relay.on?
   end
 
   public

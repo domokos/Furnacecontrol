@@ -92,7 +92,9 @@ class Restapi < Sinatra::Base
     when ':hp_exchanger_temp'
       settings.heatingcontrol.buffer_heater.heatpump.exchanger_temp.to_s
     when ':hp_defrost'
-      settings.heatingcontrol.defrost ? 'DEFROST' : 'NORMAL'
+      settings.heatingcontrol.buffer_heater.heatpump.defrost_detector.defrosting? ? 'DEFROST' : 'NORMAL'
+    when ':hp_phase'
+      settings.heatingcontrol.buffer_heater.heatpump.defrost_detector.phase.to_s
     else
       HTTP_NOT_FOUND
     end

@@ -5,7 +5,24 @@ require 'rmodbus'
 
 # class of the Heat Pump
 class HeatPump
-  attr_reader :mode
+  # defrost_detector: tells what the heat pump is doing, see
+  # HPBase::DefrostDetector
+  attr_reader :mode, :defrost_detector
+
+  # What the defrost detector is given: the config keys of the input register
+  # address and of its multiplier. The first four are what it works from, the
+  # rest is only logged with the changes of the phase.
+  PHASE_READINGS = {
+    fan: %i[hp_fan_rpm_addr hp_fan_rpm_multiplier],
+    comp: %i[hp_compressor_rpm_addr hp_compressor_rpm_multiplier],
+    out: %i[hp_outgoing_water_temp_addr],
+    ret: %i[hp_return_water_temp_addr],
+    pump: %i[hp_water_pump_rpm_addr hp_water_pump_rpm_multiplier],
+    power: %i[hp_current_consumption_addr hp_current_consumption_multiplier],
+    defrost: %i[hp_defrost_temp_addr]
+  }.freeze
+
+  DEFAULT_PHASE_POLL_PERIOD = 5
 
   def initialize(config)
     @logger = config.logger.app_logger
@@ -29,8 +46,33 @@ class HeatPump
 
     create_sensors
 
+    @defrost_detector = HPBase::DefrostDetector.new(@config, ->(line) { @logger.info(line) })
+
     # start_discrete_inputs_logger_thread
     start_register_logger_thread
+  end
+
+  # Starts following what the heat pump is doing. The relay is the one
+  # switching the heat pump on and off.
+  def start_phase_detection(relay)
+    # Its own access to the heat pump: a read is not repeated when the heat
+    # pump does not answer, so the detection never holds the bus for long
+    device = @modbus.with_slave(@config[:hp_modbus_slave_addr])
+    device.read_retries = 1
+    @logger.info('HP phase detection started')
+
+    Thread.new do
+      while @config.shutdown_reason == Globals::NO_SHUTDOWN
+        @defrost_detector.update(relay.on?, phase_readings(device))
+        period = @config[:hp_phase_poll_period]
+        sleep period.is_a?(Numeric) && period.positive? ? period : DEFAULT_PHASE_POLL_PERIOD
+      end
+    rescue StandardError => e
+      # An exception leaving a thread would abort the controller
+      @logger.error("HP phase detection stopped: #{e.inspect}")
+      # A detector that is not updated any more must not tell a phase
+      @defrost_detector = HPBase::DefrostDetector.new(@config)
+    end
   end
 
   def forward_temp
@@ -158,6 +200,25 @@ class HeatPump
                                              { hp_device: @hp_device, name: 'HP Heat Exchanger temp',
                                                register_address: @config[:hp_heat_exchanger_temp_addr],
                                                register_type: :input, config: @config })
+  end
+
+  # What the defrost detector needs, read in one request so that the values
+  # belong to the same moment. Returns nil if the heat pump cannot be read.
+  def phase_readings(device)
+    addresses = PHASE_READINGS.values.map { |address, _multiplier| @config[address] }
+    first = addresses.min
+    raw = @busmutex.synchronize { device.read_input_registers(first, addresses.max - first + 1) }
+    @phase_read_failed = false
+    PHASE_READINGS.to_h do |name, (address, multiplier)|
+      value = raw[@config[address] - first]
+      value -= 65_536 if value >= 32_768
+      [name, value * ((multiplier && @config[multiplier]) || 1)]
+    end
+  rescue StandardError => e
+    # Logged once for a row of failed reads
+    @logger.error("HP phase detection cannot read the heat pump: #{e.inspect}") unless @phase_read_failed
+    @phase_read_failed = true
+    nil
   end
 
   def start_discrete_inputs_logger_thread
