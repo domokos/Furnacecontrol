@@ -354,9 +354,39 @@
 # 10-34 have a published meaning: modes, set values, probes and error codes.
 - [input_registers, 10, 25]
 - [input_registers, 35, 90]
+- [input_registers, 125, 1]
+- [input_registers, 126, 1]
 # Holding registers are the settings of the heat pump. 0-102 have a published
 # meaning. They are only read here, never written.
 - [holding_registers, 0, 103]
 - [holding_registers, 103, 22]
 - [holding_registers, 125, 1]
 - [holding_registers, 126, 1]
+# Probes above the published address space, which ends at 126: single
+# addresses right above it and where devices often keep further registers.
+# The heat pump is expected to refuse them all. A probe that is answered
+# shows up as a "first read" line in the log and is worth widening.
+- [discrete_inputs, 127, 1]
+- [discrete_inputs, 128, 1]
+- [discrete_inputs, 255, 1]
+- [discrete_inputs, 256, 1]
+- [discrete_inputs, 1000, 1]
+- [discrete_inputs, 4096, 1]
+- [coils, 127, 1]
+- [coils, 128, 1]
+- [coils, 255, 1]
+- [coils, 256, 1]
+- [coils, 1000, 1]
+- [coils, 4096, 1]
+- [input_registers, 127, 1]
+- [input_registers, 128, 1]
+- [input_registers, 255, 1]
+- [input_registers, 256, 1]
+- [input_registers, 1000, 1]
+- [input_registers, 4096, 1]
+- [holding_registers, 127, 1]
+- [holding_registers, 128, 1]
+- [holding_registers, 255, 1]
+- [holding_registers, 256, 1]
+- [holding_registers, 1000, 1]
+- [holding_registers, 4096, 1]
