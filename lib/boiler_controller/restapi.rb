@@ -85,6 +85,8 @@ class Restapi < Sinatra::Base
       settings.heatingcontrol.buffer_heater.heatpump.discahrge_temp.to_s
     when ':hp_defrost_temp'
       settings.heatingcontrol.buffer_heater.heatpump.defrost_temp.to_s
+    when ':hp_outdoor_temp'
+      settings.heatingcontrol.buffer_heater.heatpump.outdoor_air_temp.to_s
     when ':hp_suction_temp'
       settings.heatingcontrol.buffer_heater.heatpump.suction_temp.to_s
     when ':hp_exchanger_temp'
