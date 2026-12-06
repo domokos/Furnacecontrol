@@ -301,15 +301,15 @@
 # *********************************************************************************************
 #
 # The logger looks for a register of the heat pump that tells it is defrosting.
-# Every 5 seconds it reads the registers below, whose meaning is not known, and
-# logs each change with what the fan and the compressor are doing, into
+# Every 5 seconds it reads the registers below and logs each change with what
+# the fan and the compressor are doing, into
 # /var/log/boiler_controller/boiler_hp_registers.log
 :hp_register_log_enabled: false
 #
 # The registers to read: type, first address, number of addresses. Each line
 # is one request to the heat pump. A line the heat pump refuses three times
 # in a row is given up as a whole and the log tells so, which is why the
-# addresses known to exist (0-34) and the uncertain ones are on separate lines.
+# addresses known to exist and the uncertain ones are on separate lines.
 # The types: discrete_inputs, coils, input_registers, holding_registers
 :hp_register_log_blocks:
 - [discrete_inputs, 0, 35]
@@ -320,4 +320,13 @@
 - [coils, 35, 90]
 - [coils, 125, 1]
 - [coils, 126, 1]
+# Input registers 0-9 are logged with every change as the readings.
+# 10-34 have a published meaning: modes, set values, probes and error codes.
+- [input_registers, 10, 25]
 - [input_registers, 35, 90]
+# Holding registers are the settings of the heat pump. 0-102 have a published
+# meaning. They are only read here, never written.
+- [holding_registers, 0, 103]
+- [holding_registers, 103, 22]
+- [holding_registers, 125, 1]
+- [holding_registers, 126, 1]
