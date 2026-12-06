@@ -293,3 +293,31 @@
 :hp_cooling_zone1_setpoint_addr: 12
 :hp_cooling_zone1_max_watertemp_addr: 13
 :hp_cooling_zone1_min_watertemp_addr: 14
+#
+#
+# *********************************************************************************************
+# HP register logger - a diagnostic
+# These parameters take effect on reload, a restart is not needed
+# *********************************************************************************************
+#
+# The logger looks for a register of the heat pump that tells it is defrosting.
+# Every 5 seconds it reads the registers below, whose meaning is not known, and
+# logs each change with what the fan and the compressor are doing, into
+# /var/log/boiler_controller/boiler_hp_registers.log
+:hp_register_log_enabled: false
+#
+# The registers to read: type, first address, number of addresses. Each line
+# is one request to the heat pump. A line the heat pump refuses three times
+# in a row is given up as a whole and the log tells so, which is why the
+# addresses known to exist (0-34) and the uncertain ones are on separate lines.
+# The types: discrete_inputs, coils, input_registers, holding_registers
+:hp_register_log_blocks:
+- [discrete_inputs, 0, 35]
+- [discrete_inputs, 35, 90]
+- [discrete_inputs, 125, 1]
+- [discrete_inputs, 126, 1]
+- [coils, 0, 35]
+- [coils, 35, 90]
+- [coils, 125, 1]
+- [coils, 126, 1]
+- [input_registers, 35, 90]

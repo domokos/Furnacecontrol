@@ -30,6 +30,7 @@ class HeatPump
     create_sensors
 
     # start_discrete_inputs_logger_thread
+    start_register_logger_thread
   end
 
   def forward_temp
@@ -168,6 +169,26 @@ class HeatPump
         end
         sleep 1
       end
+    end
+  end
+
+  # The logger of the registers of unknown meaning. It does something only
+  # while it is enabled in the configuration.
+  def start_register_logger_thread
+    # Its own access to the heat pump: a read is not repeated when the heat
+    # pump does not answer, so the logger never holds the bus for long
+    device = @modbus.with_slave(@config[:hp_modbus_slave_addr])
+    device.read_retries = 1
+    register_logger = HPBase::RegisterChangeLogger.new(@busmutex, device, @config)
+
+    Thread.new do
+      while @config.shutdown_reason == Globals::NO_SHUTDOWN
+        register_logger.poll
+        sleep HPBase::RegisterChangeLogger::PERIOD
+      end
+    rescue StandardError => e
+      # An exception leaving a thread would abort the controller
+      @logger.error("HP register logger stopped: #{e.inspect}")
     end
   end
 end
