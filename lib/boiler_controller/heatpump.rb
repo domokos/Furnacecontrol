@@ -49,6 +49,10 @@ class HeatPump
     @defrost_sensor.value
   end
 
+  def outdoor_air_temp
+    @outdoor_air_sensor.value
+  end
+
   def suction_temp
     @suction_sensor.value
   end
@@ -145,6 +149,11 @@ class HeatPump
                                            { hp_device: @hp_device, name: 'HP Defrost temp',
                                              register_address: @config[:hp_defrost_temp_addr],
                                              register_type: :input, config: @config })
+
+    @outdoor_air_sensor = HPBase::HPSensor.new(@busmutex,
+                                               { hp_device: @hp_device, name: 'HP Outdoor air temp',
+                                                 register_address: @config[:hp_outdoor_air_temp_addr],
+                                                 register_type: :input, config: @config })
 
     @suction_sensor = HPBase::HPSensor.new(@busmutex,
                                            { hp_device: @hp_device, name: 'HP Suction temp',
