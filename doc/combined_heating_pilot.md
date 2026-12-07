@@ -15,8 +15,10 @@ to date on 7 Dec 2026.
 - **`test.rb` on deimos:** uncommitted local edit. Its `test` mode sets the
   buffer-fill valves and runs the shift pump until Ctrl-C. It never switches
   the heater relay on.
-- **Branches:** `RefineHP` at `f3ee146`, `CombinedHeating` at `d12f3a9` with
-  `RefineHP` merged in. Both are pushed to GitHub.
+- **Branches:** the code of `RefineHP` is at `f3ee146` and that of
+  `CombinedHeating` at `d12f3a9`, with `RefineHP` merged in. The commits after
+  those only add these notes and the valve names on the drawing. Both
+  branches are pushed to GitHub.
 - **Reference commits:** `RefineHP` = production, heat pump only. `bbf5321`
   (Oct 2022) = gas boiler with buffer cycling, the behaviour being restored.
 - **Hydraulic drawing:** [hidraulika.pdf](./hidraulika.pdf) carries the valve
