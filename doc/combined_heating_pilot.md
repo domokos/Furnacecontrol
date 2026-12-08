@@ -1,14 +1,9 @@
 # Combined heating: logic and pilot notes
 
-These notes describe the current working-tree logic and the installation as
-understood on 8 Dec 2026. Configuration values below are the repository
-defaults; check the installed code and configuration before a field test.
-Simulations and observations are not independent safety validation.
-
-On 8 Dec, deimos ran `CombinedHeating` during the DHW pilot. The normal DHW
-target and delayed boiler bypass described below were changed locally after
-that pilot; they were not part of the observed run and were not deployed by
-these changes.
+These notes describe the working-tree logic and installation as understood on
+8 Dec 2026. Values are repository defaults unless stated otherwise; check the
+installed code and configuration before a field test. Simulations and
+observations are not independent safety validation.
 
 ## Installation
 
@@ -24,8 +19,11 @@ buffer, a DHW tank, and separate shift, DHW, radiator and floor pumps.
 | Second valve on `hw_valve` contact | Main panel 6 | HP loop through 30-litre buffer | HP loop bypasses 30-litre buffer |
 | `bufferbypass_valve` (two valves) | Mixer controller 8 (SPB) | Heating bypasses 800-litre buffer | Heating uses buffer |
 
-Valve ports, positions and actual flow were verified during the pilot: they
-match the drawing and worked as intended. Port A is the energized port.
+The operator verified that valve ports, positions and flow matched the drawing
+during the pilot; port A is energized. The operator states that three-way
+valves maintain flow through one or both paths while moving, that movement is
+safe with an active pump on both paths, and that pump ramp-up is negligible.
+The boiler's flow-loss protection was also reported verified.
 
 The configurations in [buffer_heat.rb](../lib/boiler_controller/buffer_heat.rb)
 are:
@@ -37,10 +35,10 @@ are:
 | `hw` (HP only) | on | on | off |
 | `hw_boiler` | on | on | on |
 
-`set_relays` writes all three contacts on a configuration change and waits
-for valve movement; it does not change heat production. Callers must stop
-the boiler or maintain flow before moving valves. Switch consistency checks
-read back device state and rewrite mismatches.
+`set_relays` writes all three contacts and waits for movement; it does not
+change heat production. Callers are responsible for stopping the boiler or
+maintaining flow. Switch checks read back device state and rewrite mismatches;
+they do not independently confirm physical valve position or flow.
 
 The HP water-pump mode is controlled by holding register 41. Sniffing mode
 was followed by a prolonged stop in a 6 Dec test; register 41 was returned to
@@ -49,10 +47,10 @@ was followed by a prolonged stop in a 6 Dec test; register 41 was returned to
 ## Space heating
 
 [heat_source_selector.rb](../lib/boiler_controller/heat_source_selector.rb)
-selects combined heating below the filtered outside threshold, default
-`combined_heating_threshold: -5 °C`. It returns to HP-only above the threshold
-plus `combined_heating_hysteresis: 1 °C`. DHW assist selection is independent
-of this decision.
+selects combined heating below `combined_heating_threshold` (default −5 °C)
+and returns to HP-only above the threshold plus 1 °C hysteresis. DHW assist
+selection is independent. On 8 Dec, deimos was observed with a 0 °C installed
+threshold; whether this difference was intentional remains unconfirmed.
 
 - **HP-only:** the HP feeds the heating circuits using `hpdirect`.
 - **Fill:** in combined heating the boiler path and buffer valves are on.
@@ -67,10 +65,9 @@ of this decision.
   minus `buffer_expiry_threshold` (2.5 °C). The controller then fills again
   or returns to HP-only heating.
 
-The 4 Dec pilot found that defrost could end a fill through the forward
-temperature rule and that the buffer sensor could remain below its empty
-threshold throughout a feed. Reconsider the fill/empty criteria before
-assuming effective buffer charging.
+In the 4 Dec pilot, defrost could end a fill through the forward-temperature
+rule and the buffer sensor could remain below its empty threshold throughout
+a feed. Fill/empty criteria need review.
 
 ## Domestic hot water
 
@@ -110,12 +107,15 @@ If return falls below 50 °C before that, bypass is cancelled and assistance
 resumes. If the path has already been bypassed, it is restored and return is
 checked again before the tank temperature is sent to the wiper.
 
-There is no separate cutoff hysteresis, so the boiler can cycle around the
-threshold. On initial entry to assisted DHW the boiler is requested before
-the next control evaluation checks the cutoff. The HP return reading is
-cached for `hp_bus_values_read_period` (10 s); a read failure logs a fatal
-error, requests shutdown and returns the last reading. There is no separate
-HP-outlet hard limit or warning in this logic.
+The operator reports a 65 °C manufacturer HP limit and reasonable HP
+self-protection, and considers the limit no longer a concern after boiler
+heat input is cut off. The commands alone do not independently prove burner
+shutdown or exclude residual heat reaching the HP.
+
+There is no cutoff hysteresis, so the boiler can cycle. On initial assisted
+entry, boiler heat is requested before the next cutoff check. HP return is
+cached for 10 s; a read failure logs a fatal error, requests shutdown and
+returns the last reading. The logic has no separate HP-outlet limit or warning.
 
 ### End of demand
 
@@ -144,10 +144,17 @@ Phase changes are logged and exposed through `hp_phase` and `hp_defrost`;
 Home Assistant displays both phase and defrost state. The detection is
 inferred, not a dedicated HP defrost register.
 
+The operator reports a manufacturer requirement of at least 30 litres in the
+HP line during defrost, including a factor-of-two safety margin. The operator
+states that the volume need not be present at onset, that ensuring it within
+60 s after detector confirmation is safe, and that the pipework and 30-litre
+tank provide it when `hw_valve` is off. The controller does not enforce that
+timing.
+
 The heating logic does not react directly to the detected phase:
 
-- In HP-only DHW, the fan-based pump rule normally stops the DHW pump during
-  defrost. The actual valve configuration depends on the transition timing.
+- In HP-only DHW, the fan-based rule normally stops the DHW pump. The valve
+  can remain on if DHW was already active.
 - In boiler-assisted DHW, the DHW pump remains on and the boiler follows the
   return-temperature cutoff; defrost alone does not stop assistance.
 - In space heating, the heating circuits remain in their selected path.
@@ -155,15 +162,14 @@ The heating logic does not react directly to the detected phase:
 Historical HA data showed especially cold HP-loop water when defrost followed
 the heating-to-DHW transition. On 6 Dec one observed case reached 5 °C return
 and 3 °C outlet. Monitor the HP's forward and return water temperatures and
-verify their manufacturer's limits; neither the phase detector nor the
-current control logic is an independent freeze-protection system. The
-exchanger sensor is a manufacturer-only sensor and is not used for this
-water-temperature assessment.
+verify the manufacturer's lower-temperature limits; neither the phase
+detector nor the current control logic is an independent freeze-protection
+system. The exchanger sensor is a manufacturer-only sensor and is not used
+for this water-temperature assessment.
 
 ## Pilot observations
 
-These are observations of the then-deployed software, not guarantees about
-the current working tree.
+These are observations of specific runs, not guarantees for all conditions.
 
 - **4 Dec, space heating:** valve and start/stop sequences were observed.
   Buffer fill and feed behavior need further investigation, particularly
@@ -178,15 +184,17 @@ the current working tree.
   DHW pump started at 19:50:16.
   At 19:52:52, HP return was logged at 51 °C and the controller sent the
   65 °C idle value to the boiler wiper. Boiler forward subsequently fell
-  from an observed 68 °C to about 50 °C. Boiler flame control during the run
-  was observed and verified to work as intended. HP outlet was later logged
-  at 61 °C against a 60 °C target. The
-  then-deployed logic raised the DHW target to 51 °C; the tank reached it and
-  the DHW pump stopped at 20:22:28. House heating resumed.
+  from 68 °C to about 50 °C; flame control was verified by observation.
+  HP outlet reached 61 °C against a 60 °C target. The then-deployed logic
+  raised the tank target to 51 °C; the tank reached it, the pump stopped at
+  20:22:28 and house heating resumed.
+- **8 Dec, HP-only DHW after deployment:** demand ran 21:05:55–21:20:45.
+  The tank reached 48 °C, the DHW pump briefly cycled at startup, and house
+  heating resumed. HP outlet briefly reached 61 °C against a 60 °C target.
 
-Both DHW runs returned to house heating. The observations confirm those
-specific operating cases, not the exact threshold boundaries or all starting
-conditions. Defrost occurred before boiler assistance joined.
+The revised target and delayed boiler bypass were deployed before the last
+run but have not been observed during an assisted cycle. Defrost occurred
+before assistance joined in the earlier assisted run.
 
 ## Operation and diagnostics
 
@@ -216,10 +224,12 @@ conditions. Defrost occurred before boiler assistance joined.
   be uncommon after cutoff during stable, ramped-up HP operation, but a
   defrost, HP pause or changed load could cause the return to fall.
 - Observe defrost while boiler assistance is active.
-- Verify post-circulation when all demand ends after assisted DHW; the two
+- Verify post-circulation when all demand ends after assisted DHW; the
   observed runs instead returned to house heating.
 - Verify threshold boundaries and other starting conditions not covered by
-  the two DHW runs. Tests do not establish physical burner or flow behavior.
-- Determine acceptable HP forward and return water temperatures during defrost
-  and whether the controller should respond to detected defrost.
+  the DHW runs. Tests do not establish physical burner or flow behavior.
+- Implement and verify the planned confirmed-defrost valve interlock; it is
+  not present in the current logic. Determine acceptable HP forward and return
+  water temperatures during defrost.
+- Confirm whether the installed 0 °C combined-heating threshold is intended.
 - Reconsider buffer fill and expiry criteria with both heat sources operating.
