@@ -3,8 +3,9 @@
 Working notes for the `CombinedHeating` branch: the gas boiler joins the heat
 pump in heating when it is cold outside and in hot water production when a lot
 of heat is needed. They also cover the heat pump defrost detection, which is
-on `RefineHP` too. Written on 5 Dec 2026 after the first pilot run, brought up
-to date on 7 Dec 2026.
+on `RefineHP` too. Written on 5 Dec 2026 after the first pilot run; the code
+logic below was updated on 8 Dec 2026. Production and pilot observations are
+dated separately and do not establish the current state of deimos.
 
 ## State on 7 Dec 2026
 
@@ -15,10 +16,10 @@ to date on 7 Dec 2026.
 - **`test.rb` on deimos:** uncommitted local edit. Its `test` mode sets the
   buffer-fill valves and runs the shift pump until Ctrl-C. It never switches
   the heater relay on.
-- **Branches:** the code of `RefineHP` is at `f3ee146` and that of
-  `CombinedHeating` at `d12f3a9`, with `RefineHP` merged in. The commits after
-  those only add these notes and the valve names on the drawing. Both
-  branches are pushed to GitHub.
+- **Branches at the time:** `RefineHP` was at `f3ee146`; `d12f3a9` was a
+  reference point for `CombinedHeating`, with `RefineHP` merged in. The
+  `CombinedHeating` code has since changed, including its assisted hot water
+  cutoff. This section does not claim that later code was deployed to deimos.
 - **Reference commits:** `RefineHP` = production, heat pump only. `bbf5321`
   (Oct 2022) = gas boiler with buffer cycling, the behaviour being restored.
 - **Hydraulic drawing:** [hidraulika.pdf](./hidraulika.pdf) carries the valve
@@ -144,9 +145,10 @@ The hydraulics as drawn in [hidraulika.pdf](./hidraulika.pdf):
   and writing only on a change is not needed, and it makes the code harder to
   read. Write the wanted state.
 - **Where the code stands:** on `CombinedHeating` `set_relays` writes all
-  three valve contacts on every change through `Switch#force`. `Switch#on`
-  and `Switch#off` still compare with the remembered state before writing,
-  and `set_relays` on `RefineHP` uses those.
+  three valve contacts on every configuration change through `Switch#force`;
+  it does not write or wait when the requested configuration is unchanged.
+  `Switch#on` and `Switch#off` still compare with the remembered state before
+  writing, and `set_relays` on `RefineHP` uses those.
 - **Loss of communication:** the microcontrollers switch everything off when no
   command or ping arrives, so a dead controller leaves a defined state.
 
@@ -300,14 +302,15 @@ pump's own, on its loop.
 - **Heating:** nothing is switched. The house water and the 30-litre buffer
   give the heat for the defrost, and the heating circuits get the cooler
   water for about four minutes.
-- **Hot water:** the heat pump defrosts on its own loop alone. The hot water
-  pump only runs while the fan runs and the heat pump's return is 2 °C above
-  the tank (`control_hp_only_hw` in
+- **Hot water by the heat pump alone:** the heat pump defrosts on its own
+  loop alone. The hot water pump only runs while the fan runs and the heat
+  pump's return is more than 2 °C above the tank (`control_hp_only_hw` in
   [buffer_heat.rb](../lib/boiler_controller/buffer_heat.rb); on `RefineHP`
   the same lines are in `evaluate_heater_state_change`). The rule keeps
   cool water out of the tank; that it stops the pump in a defrost is a side
   effect of the fan test. On 6 Dec the pump was off from 08:01:02 to 08:09:25
-  around one defrost.
+  around one defrost. In boiler-assisted hot water, the controller keeps the
+  hot water pump on; it does not apply this fan-based pump rule.
 - **The drop in hot water is about the same whatever the temperature before
   it,** so the coldest point is that temperature minus about 34 °C.
 - **Coldest case: a defrost right after the switch from heating to hot
@@ -335,26 +338,61 @@ pump's own, on its loop.
 - **Heat source:** a thermostat of its own on the outside sensor. Combined
   below `combined_heating_threshold` (-5), back to heat pump only above the
   threshold plus `combined_heating_hysteresis` (1).
-- **Heat pump only:** unchanged from `RefineHP`.
+- **Heat pump only:** heating uses the `hpdirect` configuration and bypasses
+  the gas boiler and buffer.
 - **Fill:** buffer valves and boiler path valve on, shift pump on, 8 s wait,
   then heater relay and heat pump on. Both sources get the same target
-  (target + 3, rounded up to 0.5 °C; the heat pump is capped at 60 °C).
+  (target plus 3 °C for floor or combined radiator/floor demand, without
+  that overshoot for radiator-only demand; the result has a minimum of
+  34.5 °C and is rounded up to 0.5 °C). The heat pump target is capped at
+  60 °C.
 - **Fill ends** when the boiler forward sensor exceeds the setpoint plus
   `forward_above_target` (3.3) after the 180 s relaxation time. This is the
   `bbf5321` rule.
 - **Feed:** both sources off. It ends when the buffer sensor is below the
   target minus `buffer_expiry_threshold` (2.5) after 180 s. Combined mode is
   only left at the end of a feed.
-- **Hot water:** requested 2 °C under the curve target (48 °C in cold and mild
-  weather). The heat pump works alone unless the tank is more than
-  4 x 2 = 8 °C low. Then the gas boiler joins, stays for the run, and the
-  target is raised by 3 °C.
+- **Hot water:** requested when the filtered tank temperature falls more than
+  2 °C below the curve target (48 °C in cold and mild weather); demand ends
+  when it rises above the target. The heat pump works alone unless the tank
+  is more than 4 x 2 = 8 °C below the plain target. Then the gas boiler
+  joins and the target is raised by 3 °C (typically to 51 °C). This assist
+  decision is independent of the outside-temperature selector for combined
+  space heating; it can also join during a run. Once joined, the assist
+  selection stays latched until the run ends, although boiler production can
+  be suspended by the return-temperature cutoff.
+- **Assisted hot water:** the heat pump is given the 60 °C target and switched
+  on. With the boiler stopped, the valves move through the boiler to the
+  tank, the hot water pump starts, and after 8 s the boiler's HW wiper is
+  given the measured tank temperature. While boiler HW production is active,
+  the wiper continues to follow the tank sensor.
 - **Assisted hot water during a fill:** the gas boiler keeps firing. Only the
   hot water valve turns, with both pumps running meanwhile.
 - **Heat pump protection in assisted hot water:** at 50 °C return water the
-  gas boiler is suspended while the heat pump stays on. Boiler HW production
-  resumes when the return falls below 50 °C.
-- **End of demand:** post-circulation if the gas boiler was in use.
+  gas boiler heating relay is switched off and the HW wiper is set to the
+  65 °C idle value; the heat pump and hot water pump are left on. Boiler HW
+  production resumes by restoring the measured tank temperature to the
+  wiper when the return falls below 50 °C. There is no separate hysteresis
+  band, so it can cycle around the threshold. On entering assisted HW, the
+  boiler is started before the next control evaluation checks this cutoff.
+  The threshold is `hp_max_watertemp - hp_hw_cutoff_margin` (60 - 10 °C).
+  It is an on/off response, not gradual derating, and there is no separate
+  outlet-temperature hard limit or warning in this logic. The HP return
+  sensor is cached for `hp_bus_values_read_period` (10 s); a read failure
+  logs a fatal error, requests shutdown and returns the last reading.
+- **End of hot water:** the HW wiper is set to 65 °C and the controller waits
+  8 s before the next buffer state. If heating resumes, it resumes filling
+  or uses the buffer as appropriate; when entering `frombuffer` after
+  boiler-assisted HW, the shift pump is scheduled off after 80 s to carry
+  residual heat into the buffer.
+- **End of all demand after boiler-assisted hot water:** in heat-and-HW mode
+  the controller circulates through the boiler into the buffer until boiler
+  forward minus return is below 5 °C. In HW-only mode it circulates through
+  the tank until that difference is below 5 °C or boiler forward is below
+  tank temperature plus 4 °C. These are temperature-based, not fixed-duration
+  post-circulation states. On transition to off, the pumps remain on during
+  the configured 10 s shutdown delay. New demand can also affect these
+  transitions, subject to the heating state-machine relaxation timer.
 - **Shutdown:** the valves are put to rest, because `RefineHP` never drives the
   boiler path valve.
 
@@ -364,7 +402,8 @@ pump's own, on its loop.
   production. Its callers keep water flowing through a firing gas boiler or
   stop it first.
 - No read-back or extra logging of valve positions.
-- No plausibility check on sensor readings.
+- There is no cross-sensor plausibility check; the bus temperature sensor
+  rejects readings outside -55 to 125 °C and retains the last valid value.
 - The `bbf5321` "buffer full" rule stays until it is reconsidered (see below).
 - On production: read only unless asked, and never fire the gas boiler in an
   experiment.
@@ -397,8 +436,10 @@ pump's own, on its loop.
 
 - Reconsider the "buffer full" rule now that two sources feed the loop. Ideas:
   a sensor low in the buffer, or a sensor on the buffer return.
-- Not yet run on the installation: assisted hot water, the heat pump cut-off,
-  post-heating, the return to heat-pump-only heating.
+- As of the 7 Dec pilot notes, assisted hot water, post-heating and the return
+  to heat-pump-only heating had not been run on the installation. The later
+  return-temperature boiler cutoff has not been validated by those pilot
+  observations either.
 - Check the valves on the installation: which valves move with which contact,
   and which port is open when the contact is on. The drawing and the code
   agree with each other, but neither has been compared with the pipes since
