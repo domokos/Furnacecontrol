@@ -93,6 +93,41 @@ class TestHotWater < Sim::TestCase
     assert @rig.hw_pump.on?
   end
 
+  test 'Boiler joins during defrost after HP-only DHW has routed water to the tank' do
+    @rig.hw_sensor.temp = 44.6
+    @rig.heatpump.fan_rpm = 680
+    @rig.heatpump.return_temp = 47.0
+    @rig.step
+    start_hot_water(with_boiler: false)
+    @rig.step(2)
+    assert @rig.hw_valve.on?
+    assert @rig.hw_pump.on?
+
+    @rig.heatpump.return_temp = 41.0
+    @rig.step
+    assert @rig.hw_pump.off?
+
+    @rig.heatpump.fan_rpm = 0
+    @rig.heatpump.compressor_rpm = 22
+    @rig.step(2)
+    assert @rig.hw_valve.on?
+    assert @rig.hw_pump.off?
+    assert @rig.boiler_valve.off?
+
+    @rig.hw_sensor.temp = 39.25
+    @buffer.hw_boiler_assist = true
+    happened = @rig.from_now
+    @rig.step
+
+    assert_equal ['boiler path valve on', 'wait 10 s',
+                  'hot water pump on', 'wait 8 s',
+                  'gas boiler hot water wiper 39.2'], happened
+    assert @rig.hp_relay.on?
+    assert @rig.hw_valve.on?
+    assert @rig.hw_pump.on?
+    assert @rig.boiler_makes_hot_water?
+  end
+
   test 'Once joined the gas boiler stays until the hot water run is over' do
     start_hot_water(with_boiler: true)
     happened = @rig.from_now

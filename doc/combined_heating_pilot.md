@@ -5,10 +5,9 @@ understood on 8 Dec 2026. Configuration values below are the repository
 defaults; check the installed code and configuration before a field test.
 Simulations and observations are not independent safety validation.
 
-On 8 Dec, deimos ran `CombinedHeating` during the DHW pilot. The normal DHW
-target and delayed boiler bypass described below were changed locally after
-that pilot; they were not part of the observed run and were not deployed by
-these changes.
+The early 8 Dec DHW pilots ran before the normal assisted-DHW target and
+delayed boiler bypass were deployed. The later 22:19 DHW cycle ran on
+deimos with revision `cc9c7c9`, including those changes.
 
 ## Installation
 
@@ -116,7 +115,8 @@ HP limit is not a concern once boiler heat input is cut off: the controller
 commands both the boiler heating relay off and the DHW wiper to its 65 °C
 idle value. The HP itself remains requested. These commands do not independently
 prove that the burner has stopped or that residual boiler heat cannot reach
-the HP; the controller also does not directly enforce an HP-outlet limit.
+the HP; the controller also does not directly enforce an HP-outlet limit. The
+operator confirmed the actual response in the 22:19 cycle described below.
 
 There is no separate cutoff hysteresis, so the boiler can cycle around the
 threshold. On initial entry to assisted DHW the boiler is requested before
@@ -170,8 +170,8 @@ for this water-temperature assessment.
 
 ## Pilot observations
 
-These are observations of the then-deployed software, not guarantees about
-the current working tree.
+These are observations of specific runs, not guarantees about other starting
+conditions or the current working tree.
 
 - **4 Dec, space heating:** valve and start/stop sequences were observed.
   Buffer fill and feed behavior need further investigation, particularly
@@ -192,9 +192,39 @@ the current working tree.
   then-deployed logic raised the DHW target to 51 °C; the tank reached it and
   the DHW pump stopped at 20:22:28. House heating resumed.
 
-Both DHW runs returned to house heating. The observations confirm those
-specific operating cases, not the exact threshold boundaries or all starting
-conditions. Defrost occurred before boiler assistance joined.
+- **8 Dec, HP-only DHW after deployment:** demand ran 21:05:55–21:20:45.
+  The tank reached the 48 °C target, the DHW pump briefly cycled at startup,
+  and house heating resumed. HP forward water reached 61 °C against a 60 °C
+  target.
+- **8 Dec, assisted DHW with defrost:** demand ran 22:19:55–22:52:55, with
+  the target unchanged at 48 °C. The operator confirms that the cycle's
+  telemetry and real observations match 100%; the following logged
+  observations are confirmed physical facts for this cycle:
+  - DHW started HP-only, with `hw_valve` on. The DHW pump ran briefly at
+    22:21:19–22:21:31 and was off when defrost was detected at 22:23:02.
+    `hw_valve` remained on through defrost.
+  - Boiler assistance joined at 22:24:41 during defrost; the DHW pump
+    started at 22:24:51 and the boiler wiper was given 39.25 °C at
+    22:24:59. HP forward water was logged at 13 °C at 22:25:08. Recovery
+    began at 22:26:23, with heating detected again at 22:26:53.
+  - At 22:28:55, HP return reached 50 °C and the boiler was suspended, with
+    the wiper set to 65 °C. At 22:29:55 the boiler path was bypassed; the HP
+    and DHW pump remained on.
+  - The path was restored at 22:31:41 and assistance resumed at 22:31:51
+    with return at 49 °C. Assistance was suspended at 22:32:14, resumed at
+    22:32:25 before the bypass delay expired, and suspended again at
+    22:32:49. The boiler path was bypassed again at 22:33:50.
+  - The first heating log after demand ended reported the tank at 48.02 °C.
+    HP forward water reached 61 °C against the 60 °C target. House heating
+    resumed and the DHW pump stopped at 22:53:05.
+
+The 22:19 cycle exercised the unchanged assisted target, late assist joining
+during defrost, return-temperature cutoff, the 60 s bypass, restoration before
+restart, cancellation of a pending bypass, and return to house heating. It
+also showed rapid assist cycling without cutoff hysteresis and that defrost
+does not force `hw_valve` off. These confirmations apply to the observed
+conditions; they do not establish unsampled temperature extremes or safe
+operation for every case.
 
 ## Operation and diagnostics
 
@@ -217,17 +247,13 @@ conditions. Defrost occurred before boiler assistance joined.
 
 ## Open checks
 
-- Verify the unchanged assisted-DHW target with the updated code.
-- Verify the 60 s bypass, its cancellation if assistance resumes during the
-  delay, and path restoration before boiler restart after bypass.
-- Verify boiler assistance resumes when HP return falls below 50 °C. This may
-  be uncommon after cutoff during stable, ramped-up HP operation, but a
-  defrost, HP pause or changed load could cause the return to fall.
-- Observe defrost while boiler assistance is active.
-- Verify post-circulation when all demand ends after assisted DHW; the two
-  observed runs instead returned to house heating.
+- Review the rapid boiler-assist cycling observed around the 50 °C cutoff.
+- Observe a defrost that begins while boiler assistance is already active;
+  the 22:19 cycle had assistance join during an ongoing defrost.
+- Verify post-circulation when all demand ends after assisted DHW; the
+  observed assisted runs instead returned to house heating.
 - Verify threshold boundaries and other starting conditions not covered by
-  the two DHW runs. Tests do not establish physical burner or flow behavior.
+  the observed runs. Tests do not establish physical burner or flow behavior.
 - Determine acceptable HP forward and return water temperatures during defrost
   and whether the controller should respond to detected defrost.
 - Reconsider buffer fill and expiry criteria with both heat sources operating.
