@@ -123,7 +123,6 @@ class BufferHeat
     @boiler_hw_active = false
     @boiler_hw_suspended = false
     @boiler_used_for_hw = false
-    @hp_cut_off = false
 
     @target_temp = 7.0
     @overshoot_required = false
@@ -359,14 +358,12 @@ class BufferHeat
   def begin_hw_run
     @boiler_used_for_hw = false
     @boiler_hw_suspended = false
-    @hp_cut_off = false
   end
 
   # Housekeeping at the end of a HW run
   def end_hw_run
     stop_boiler_hw
     @boiler_hw_suspended = false
-    @hp_cut_off = false
   end
 
   # Perform one cycle of the control loop
@@ -519,35 +516,23 @@ class BufferHeat
   # The gas boiler is able to produce much hotter water than the
   # heat pump can take so the heat pump needs to be protected.
   def control_boiler_assisted_hw
-    hp_temp = @heatpump.forward_temp
+    hp_return_temp = @heatpump.return_temp
     cutoff_temp = @config[:hp_max_watertemp] - @config[:hp_hw_cutoff_margin]
 
-    # Switch the heat pump off for the rest of the HW run
-    # before the water gets too hot for it
-    if !@hp_cut_off && hp_temp >= cutoff_temp
-      @logger.info("HP outgoing water temp #{hp_temp} reached #{cutoff_temp}"\
-                   ' - turning the heat pump off for the rest of the HW run')
-      @hp_relay.off
-      @hp_cut_off = true
-    end
-
-    # The post circulation of the heat pump may heat it up further
-    # with the hot water of the gas boiler
-    if @hp_cut_off
-      if @boiler_hw_active && hp_temp >= @config[:hp_hw_hard_limit]
-        @logger.warn("HP outgoing water temp #{hp_temp} reached the hard "\
-                     "limit of #{@config[:hp_hw_hard_limit]} - suspending "\
-                     'HW production of the gas boiler')
-        # A gas boiler kept firing since heating must not carry on either
-        @heater_relay.off
-        stop_boiler_hw
-        @boiler_hw_suspended = true
-      elsif @boiler_hw_suspended && hp_temp < cutoff_temp
-        @logger.info("HP outgoing water temp #{hp_temp} is below "\
-                     "#{cutoff_temp} - resuming HW production of the gas boiler")
-        @boiler_hw_suspended = false
-        @boiler_hw_active = true
-      end
+    # Suspend the gas boiler while the heat pump return is hot. Keep the
+    # heat pump running and resume boiler HW production after it cools.
+    if @boiler_hw_active && hp_return_temp >= cutoff_temp
+      @logger.info("HP return water temp #{hp_return_temp} reached #{cutoff_temp}"\
+                   ' - suspending HW production of the gas boiler')
+      # A boiler kept firing since heating must not carry on either.
+      @heater_relay.off
+      stop_boiler_hw
+      @boiler_hw_suspended = true
+    elsif @boiler_hw_suspended && hp_return_temp < cutoff_temp
+      @logger.info("HP return water temp #{hp_return_temp} is below "\
+                   "#{cutoff_temp} - resuming HW production of the gas boiler")
+      @boiler_hw_suspended = false
+      @boiler_hw_active = true
     end
 
     # Let the gas boiler know the real temperature of the tank
@@ -731,7 +716,7 @@ class BufferHeat
     when :hw
       @logger.debug("HW with gas boiler: #{@boiler_used_for_hw}"\
                     " boiler active: #{@boiler_hw_active}"\
-                    " HP cut off: #{@hp_cut_off}")
+                    " boiler suspended: #{@boiler_hw_suspended}")
       @logger.debug("Forward temp: #{@forward_temp}")
       @logger.debug("HP forward temp: #{@heatpump.forward_temp}")
       @logger.debug("Delta_t: #{@delta_t}")

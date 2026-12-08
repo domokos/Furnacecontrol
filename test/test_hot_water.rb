@@ -33,10 +33,10 @@ class TestHotWater < Sim::TestCase
     assert @rig.gas_boiler.on?
   end
 
-  # A hot water run with the gas boiler in which the heat pump was switched off
-  def start_hot_water_with_heat_pump_cut_off
+  # A hot water run with the gas boiler suspended
+  def start_hot_water_with_boiler_suspended
     start_hot_water(with_boiler: true)
-    @rig.heatpump.forward_temp = 50.0
+    @rig.heatpump.return_temp = 50.0
     @rig.step
   end
 
@@ -228,76 +228,65 @@ class TestHotWater < Sim::TestCase
     assert_equal :none, @buffer.boiler_residual_heat
   end
 
-  test 'Cut-off: with the gas boiler the heat pump is switched off at 50 C outgoing water and stays off' do
+  test 'Cut-off: the boiler is suspended at 50 C return water while the heat pump stays on' do
     start_hot_water(with_boiler: true)
     happened = @rig.from_now
 
-    @rig.heatpump.forward_temp = 49.9
+    @rig.heatpump.return_temp = 49.9
+    @rig.heatpump.forward_temp = 58.0
     @rig.step
     assert_empty happened
 
-    @rig.heatpump.forward_temp = 50.0
+    @rig.heatpump.return_temp = 50.0
     @rig.step
-    assert_equal ['heat pump off'], happened
+    assert_equal ['gas boiler hot water wiper 65.0'], happened
+    assert @rig.hp_relay.on?
+    assert !@rig.boiler_makes_hot_water?
 
-    # It stays off even if its water cools down
-    @rig.heatpump.forward_temp = 42.0
-    @rig.step(3)
-    assert_equal ['heat pump off'], happened
+    # Boiler production resumes below the cutoff when assistance is still requested.
+    @rig.from_now
+    @rig.heatpump.return_temp = 49.9
+    @rig.step
+    assert_equal ['gas boiler hot water wiper 39.0'], happened
+    assert @rig.hp_relay.on?
     assert @rig.boiler_makes_hot_water?
   end
 
-  test 'No cut-off without the gas boiler: the heat pump keeps running at 56 C outgoing water' do
+  test 'No cut-off without the gas boiler: the heat pump keeps running at 56 C return water' do
     start_hot_water(with_boiler: false)
     happened = @rig.from_now
 
-    @rig.heatpump.forward_temp = 56.0
+    @rig.heatpump.return_temp = 56.0
     @rig.step(3)
 
     assert_empty happened
     assert @rig.hp_relay.on?
   end
 
-  test 'Hard limit: after the cut-off the gas boiler stops making hot water at 58 C heat pump water' do
-    start_hot_water_with_heat_pump_cut_off
-    happened = @rig.from_now
-
-    @rig.heatpump.forward_temp = 57.9
-    @rig.step
-    assert_empty happened
-
-    @rig.heatpump.forward_temp = 58.0
-    @rig.step
-    assert_equal ['gas boiler hot water wiper 65.0'], happened
-    assert @rig.hw_pump.on?
-  end
-
-  test 'Hard limit: the gas boiler resumes once the heat pump water is below 50 C again' do
-    start_hot_water_with_heat_pump_cut_off
-    @rig.heatpump.forward_temp = 58.0
+  test 'The boiler resumes once the heat pump water is below 50 C again' do
+    start_hot_water(with_boiler: true)
+    @rig.heatpump.return_temp = 50.0
     @rig.step
     happened = @rig.from_now
 
-    @rig.heatpump.forward_temp = 50.0
+    @rig.heatpump.return_temp = 50.0
     @rig.step(2)
     assert_empty happened
 
-    @rig.heatpump.forward_temp = 49.9
+    @rig.heatpump.return_temp = 49.9
     @rig.step
     assert_equal ['gas boiler hot water wiper 39.0'], happened
-    assert @rig.hp_relay.off?
+    assert @rig.hp_relay.on?
   end
 
-  test 'Hard limit in a run that interrupted a filling: the gas boiler kept firing stops altogether and starts in full order afterwards' do
+  test 'Cut-off in a run that interrupted a filling: the firing boiler stops and heating restarts safely afterwards' do
     start_filling
     start_hot_water(with_boiler: true)
-    @rig.heatpump.forward_temp = 50.0
-    @rig.step
     happened = @rig.from_now
-
-    @rig.heatpump.forward_temp = 58.0
+    @rig.heatpump.return_temp = 50.0
     @rig.step
     assert_equal ['gas boiler off', 'gas boiler hot water wiper 65.0'], happened
+    assert @rig.hp_relay.on?
     assert @rig.hw_pump.on?
 
     # Hot water done: the filling starts again from a stopped gas boiler
@@ -306,13 +295,12 @@ class TestHotWater < Sim::TestCase
     @rig.step
     assert_equal ['wait 8 s', 'heat pump target 46.0', 'hot water pump off',
                   'hot water valve off', 'wait 10 s',
-                  'shift pump on', 'wait 8 s', 'gas boiler on',
-                  'heat pump on'], happened
+                  'shift pump on', 'wait 8 s', 'gas boiler on'], happened
   end
 
-  test 'After a cut-off the heat pump is back for the heating that follows' do
-    start_hot_water_with_heat_pump_cut_off
-    assert @rig.hp_relay.off?
+  test 'The heat pump remains on for the heating that follows a boiler cut-off' do
+    start_hot_water_with_boiler_suspended
+    assert @rig.hp_relay.on?
 
     @buffer.mode = :radheat
     @rig.step
@@ -321,10 +309,10 @@ class TestHotWater < Sim::TestCase
   end
 
   test 'A new hot water run starts with the heat pump again after a cut-off' do
-    start_hot_water_with_heat_pump_cut_off
+    start_hot_water_with_boiler_suspended
     @buffer.mode = :radheat
     @rig.step(2)
-    @rig.heatpump.forward_temp = 40.0
+    @rig.heatpump.return_temp = 40.0
 
     start_hot_water(with_boiler: true)
     @rig.step

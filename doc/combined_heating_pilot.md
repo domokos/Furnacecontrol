@@ -351,9 +351,9 @@ pump's own, on its loop.
   target is raised by 3 °C.
 - **Assisted hot water during a fill:** the gas boiler keeps firing. Only the
   hot water valve turns, with both pumps running meanwhile.
-- **Heat pump protection in assisted hot water:** the heat pump is switched off
-  at 50 °C outgoing water for the rest of the run. The gas boiler is suspended
-  at 58 °C.
+- **Heat pump protection in assisted hot water:** at 50 °C return water the
+  gas boiler is suspended while the heat pump stays on. Boiler HW production
+  resumes when the return falls below 50 °C.
 - **End of demand:** post-circulation if the gas boiler was in use.
 - **Shutdown:** the valves are put to rest, because `RefineHP` never drives the
   boiler path valve.

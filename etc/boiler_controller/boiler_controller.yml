@@ -280,14 +280,9 @@
 # The maximum water temperature the heat pump is able to produce
 :hp_max_watertemp: 60.0
 #
-# During HW production with the gas boiler the heat pump is switched off when
-# its outgoing water gets within this margin of its maximum: 60 - 10 = 50 C
+# During assisted HW production the gas boiler is suspended when the heat
+# pump's return water reaches this threshold: 60 - 10 = 50 C
 :hp_hw_cutoff_margin: 10.0
-#
-# HW production of the gas boiler is suspended when the outgoing water of the
-# switched off heat pump reaches this temperature. It resumes when the
-# outgoing water is below the switch off temperature again.
-:hp_hw_hard_limit: 58.0
 #
 # Input register addresses
 :hp_return_water_temp_addr: 0
