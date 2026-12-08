@@ -33,6 +33,7 @@ class BufferHeat
 
   # The gas boiler stops HW production when it is told this tank temperature
   HW_WIPER_IDLE_TEMP = 65.0
+  HW_BOILER_BYPASS_DELAY = 60
 
   # Initialize the buffer taking its sensors and control valves
   def initialize(forward_sensor, upper_sensor, buf_output_sensor, return_sensor,
@@ -122,6 +123,7 @@ class BufferHeat
     @hw_boiler_assist = false
     @boiler_hw_active = false
     @boiler_hw_suspended = false
+    @boiler_hw_suspended_at = nil
     @boiler_used_for_hw = false
 
     @target_temp = 7.0
@@ -358,12 +360,14 @@ class BufferHeat
   def begin_hw_run
     @boiler_used_for_hw = false
     @boiler_hw_suspended = false
+    @boiler_hw_suspended_at = nil
   end
 
   # Housekeeping at the end of a HW run
   def end_hw_run
     stop_boiler_hw
     @boiler_hw_suspended = false
+    @boiler_hw_suspended_at = nil
   end
 
   # Perform one cycle of the control loop
@@ -528,11 +532,19 @@ class BufferHeat
       @heater_relay.off
       stop_boiler_hw
       @boiler_hw_suspended = true
+      @boiler_hw_suspended_at = @clock.now
     elsif @boiler_hw_suspended && hp_return_temp < cutoff_temp
+      set_relays(:hw_boiler)
+      return if @heatpump.return_temp >= cutoff_temp
+
       @logger.info("HP return water temp #{hp_return_temp} is below "\
                    "#{cutoff_temp} - resuming HW production of the gas boiler")
       @boiler_hw_suspended = false
+      @boiler_hw_suspended_at = nil
       @boiler_hw_active = true
+    elsif @boiler_hw_suspended &&
+          @clock.now - @boiler_hw_suspended_at >= HW_BOILER_BYPASS_DELAY
+      set_relays(:hw)
     end
 
     # Let the gas boiler know the real temperature of the tank

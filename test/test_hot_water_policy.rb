@@ -6,8 +6,8 @@ require File.join(LIB_DIR, 'hot_water_policy')
 # The hot water target and the decision whether the gas boiler joins in.
 # With the shipped settings in cold and mild weather the heat pump alone
 # tops the tank up to 48 C and hot water is requested below 46 C. The gas
-# boiler joins when the tank is more than 8 C below 48 C and then the
-# target is 51 C.
+# boiler joins when the tank is more than 8 C below 48 C; the target
+# remains 48 C.
 class TestHotWaterPolicy < Test::Unit::TestCase
   def setup
     @config = Sim::Config.new
@@ -53,14 +53,14 @@ class TestHotWaterPolicy < Test::Unit::TestCase
     assert !tank_at(48.1)
   end
 
-  test 'Run with the gas boiler: it joins when the tank is more than 8 C low and the run is done at 51 C' do
+  test 'Run with the gas boiler: it joins more than 8 C low and ends above the normal target' do
     assert tank_at(39.9)
     assert @policy.boiler_joined
-    assert_equal 51.0, @thermostat.threshold
+    assert_equal 48.0, @thermostat.threshold
 
-    assert tank_at(48.5)
-    assert tank_at(51.0)
-    assert !tank_at(51.1)
+    assert tank_at(48.0)
+    assert !tank_at(48.1)
+    assert !@policy.boiler_joined
   end
 
   test 'Exactly 8 C low: the heat pump still works alone' do
@@ -76,7 +76,7 @@ class TestHotWaterPolicy < Test::Unit::TestCase
 
     assert tank_at(39.5)
     assert @policy.boiler_joined
-    assert_equal 51.0, @thermostat.threshold
+    assert_equal 48.0, @thermostat.threshold
   end
 
   test 'Latched: the gas boiler stays as the tank warms up past the joining point' do
@@ -84,12 +84,12 @@ class TestHotWaterPolicy < Test::Unit::TestCase
     assert tank_at(45.0)
 
     assert @policy.boiler_joined
-    assert_equal 51.0, @thermostat.threshold
+    assert_equal 48.0, @thermostat.threshold
   end
 
-  test 'After a run with the gas boiler the target is the plain one again' do
+  test 'After a run with the gas boiler the target remains the plain one' do
     tank_at(36.0)
-    assert !tank_at(51.1)
+    assert !tank_at(48.1)
 
     assert !@policy.boiler_joined
     assert_equal 48.0, @thermostat.threshold
@@ -97,7 +97,7 @@ class TestHotWaterPolicy < Test::Unit::TestCase
 
   test 'No immediate re-request: after a run with the gas boiler hot water is requested below 46 C only' do
     tank_at(36.0)
-    tank_at(51.1)
+    tank_at(48.1)
 
     assert !tank_at(47.0)
     assert !tank_at(46.0)
@@ -105,7 +105,7 @@ class TestHotWaterPolicy < Test::Unit::TestCase
     assert !@policy.boiler_joined
   end
 
-  test 'Hot day: at 31 C outside the targets are 40 C and 43 C and the gas boiler joins below 32 C' do
+  test 'Hot day: the target is 40 C for both sources and the gas boiler joins below 32 C' do
     @outside = 31.0
     tank_at(48.0)
 
@@ -117,7 +117,9 @@ class TestHotWaterPolicy < Test::Unit::TestCase
     # With the gas boiler
     assert tank_at(31.9)
     assert @policy.boiler_joined
-    assert_equal 43.0, @thermostat.threshold
+    assert_equal 40.0, @thermostat.threshold
+    assert tank_at(40.0)
+    assert !tank_at(40.1)
   end
 
   test 'The target follows the outside temperature during a run' do
@@ -152,10 +154,15 @@ class TestHotWaterPolicy < Test::Unit::TestCase
     assert_equal 9.0, @policy.join_gap
   end
 
-  test 'The shift of the target with the gas boiler follows the settings' do
-    @config[:hw_boiler_target_shift] = 5.0
-    tank_at(36.0)
+  test 'The target follows the outside temperature while the gas boiler has joined' do
+    @outside = 25.0
+    assert tank_at(36.0)
+    assert @policy.boiler_joined
+    assert_equal 48.0, @thermostat.threshold
 
-    assert_equal 53.0, @thermostat.threshold
+    @outside = 28.0
+    assert tank_at(36.0)
+    assert @policy.boiler_joined
+    assert_equal 44.0, @thermostat.threshold
   end
 end

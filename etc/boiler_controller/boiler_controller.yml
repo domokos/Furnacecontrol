@@ -47,9 +47,6 @@
 # than this multiple of the HW thermostat hysteresis band: 4 x (2 + 0) = 8 C
 :hw_boiler_join_multiplier: 4
 #
-# The HW target is raised by this much when the gas boiler has joined in
-:hw_boiler_target_shift: 3.0
-#
 # *********************************************************************************************
 # Low level Operation parameters 
 # *********************************************************************************************

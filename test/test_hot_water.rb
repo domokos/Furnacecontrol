@@ -279,6 +279,89 @@ class TestHotWater < Sim::TestCase
     assert @rig.hp_relay.on?
   end
 
+  test 'Suspended boiler is bypassed only after 60 seconds while DHW continues' do
+    start_hot_water_with_boiler_suspended
+    happened = @rig.from_now
+
+    @rig.advance(59)
+    @rig.step
+    assert_empty happened
+    assert @rig.boiler_valve.on?
+
+    @rig.advance(1)
+    @rig.step
+    assert_equal ['boiler path valve off', 'wait 10 s'], happened
+    assert @rig.hw_pump.on?
+    assert @rig.hp_relay.on?
+    assert !@rig.boiler_makes_hot_water?
+    @rig.from_now
+    @rig.step
+    assert_empty happened
+  end
+
+  test 'Resuming before the delay cancels the bypass and a later suspension gets a fresh delay' do
+    start_hot_water_with_boiler_suspended
+    @rig.advance(59)
+    @rig.heatpump.return_temp = 49.9
+    happened = @rig.from_now
+    @rig.step
+    assert_equal ['gas boiler hot water wiper 39.0'], happened
+    assert @rig.boiler_valve.on?
+
+    @rig.heatpump.return_temp = 50.0
+    @rig.step
+    @rig.advance(59)
+    @rig.step
+    assert @rig.boiler_valve.on?
+    @rig.advance(1)
+    @rig.step
+    assert @rig.boiler_valve.off?
+  end
+
+  test 'Resuming after bypass restores the boiler path before requesting heat' do
+    start_hot_water_with_boiler_suspended
+    @rig.advance(60)
+    @rig.step
+    @rig.heatpump.return_temp = 49.9
+    happened = @rig.from_now
+
+    @rig.step
+    assert_equal ['boiler path valve on', 'wait 10 s',
+                  'gas boiler hot water wiper 39.0'], happened
+    assert @rig.hw_pump.on?
+    assert @rig.boiler_makes_hot_water?
+  end
+
+  test 'Boiler stays suspended if HP return becomes too hot while the path is restored' do
+    start_hot_water_with_boiler_suspended
+    @rig.advance(60)
+    @rig.step
+    @rig.heatpump.return_temp = 49.9
+    @rig.journal.on_record do |event|
+      @rig.heatpump.return_temp = 50.0 if event == 'boiler path valve on'
+    end
+    happened = @rig.from_now
+
+    @rig.step
+    assert_equal ['boiler path valve on', 'wait 10 s'], happened
+    assert !@rig.boiler_makes_hot_water?
+    @rig.from_now
+    @rig.step
+    assert_equal ['boiler path valve off', 'wait 10 s'], happened
+  end
+
+  test 'A pending bypass cannot change valves after DHW has ended' do
+    start_hot_water_with_boiler_suspended
+    @buffer.mode = :radheat
+    @rig.step(2)
+    @rig.advance(60)
+    happened = @rig.from_now
+
+    @rig.step
+    assert_empty happened
+    assert_equal :hpdirect, @buffer.state
+  end
+
   test 'Cut-off in a run that interrupted a filling: the firing boiler stops and heating restarts safely afterwards' do
     start_filling
     start_hot_water(with_boiler: true)

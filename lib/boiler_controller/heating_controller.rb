@@ -314,7 +314,7 @@ class HeatingController
     end
 
     # Set HW target temp only when in HW mode to avoid sneak climbing of
-    # HW target. The target is higher when the gas boiler joins HW production.
+    # HW target.
     hw_plain_target = @hw_watertemp_polycurve\
                       .float_value(@floor_thermostat.temp)
     if power_needed[:power] == :HW

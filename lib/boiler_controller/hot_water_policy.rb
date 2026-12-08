@@ -6,10 +6,9 @@
 # The plain target comes from the HW curve which lowers it in warm weather.
 # The heat pump alone tops the tank up to the plain target. When the tank is
 # below the plain target by more than a multiple of the hysteresis band of the
-# HW thermostat a lot of heat is needed: the gas boiler joins in and the target
-# is raised by a fixed shift, as the gas boiler is able to produce much hotter
-# water than the heat pump. Once joined, the gas boiler stays until the HW run
-# is over. Between HW runs the target is the plain one.
+# HW thermostat a lot of heat is needed: the gas boiler joins in. Once joined,
+# the gas boiler stays until the HW run is over. The tank target is the same
+# whether or not the boiler joins.
 class HotWaterPolicy
   attr_reader :boiler_joined
 
@@ -38,12 +37,7 @@ class HotWaterPolicy
     @producing = true
     @boiler_joined = true if plain_target - @thermostat.temp > join_gap
 
-    @thermostat.threshold =
-      if @boiler_joined
-        plain_target + @config[:hw_boiler_target_shift]
-      else
-        plain_target
-      end
+    @thermostat.threshold = plain_target
   end
 
   # To be called in every cycle while HW is not being produced.
