@@ -153,11 +153,12 @@ The heating logic does not react directly to the detected phase:
 - In space heating, the heating circuits remain in their selected path.
 
 Historical HA data showed especially cold HP-loop water when defrost followed
-the heating-to-DHW transition. On 6 Dec one observed case reached 5 °C return,
-3 °C outlet and 0 °C at the exchanger sensor. Equipment limits were not
-established. Investigate this risk and verify the manufacturer's limits;
-neither the phase detector nor the current control logic is an independent
-freeze-protection system.
+the heating-to-DHW transition. On 6 Dec one observed case reached 5 °C return
+and 3 °C outlet. Monitor the HP's forward and return water temperatures and
+verify their manufacturer's limits; neither the phase detector nor the
+current control logic is an independent freeze-protection system. The
+exchanger sensor is a manufacturer-only sensor and is not used for this
+water-temperature assessment.
 
 ## Pilot observations
 
@@ -173,8 +174,8 @@ the current working tree.
   unselected; the DHW pump cycled briefly at startup, then remained on until
   19:29:43. The tank reached the 48 °C target and house heating resumed.
 - **8 Dec, assisted DHW:** demand ran 19:45:46–20:22:18. Defrost was
-  detected before assistance joined; the exchanger sensor was observed at
-  1 °C. Assistance joined at 19:50:06 and the DHW pump started at 19:50:16.
+  detected before assistance joined. Assistance joined at 19:50:06 and the
+  DHW pump started at 19:50:16.
   At 19:52:52, HP return was logged at 51 °C and the controller sent the
   65 °C idle value to the boiler wiper. Boiler forward subsequently fell
   from an observed 68 °C to about 50 °C. Boiler flame control during the run
@@ -219,6 +220,6 @@ conditions. Defrost occurred before boiler assistance joined.
   observed runs instead returned to house heating.
 - Verify threshold boundaries and other starting conditions not covered by
   the two DHW runs. Tests do not establish physical burner or flow behavior.
-- Determine acceptable HP-loop and exchanger temperatures during defrost and
-  whether the controller should respond to detected defrost.
+- Determine acceptable HP forward and return water temperatures during defrost
+  and whether the controller should respond to detected defrost.
 - Reconsider buffer fill and expiry criteria with both heat sources operating.
