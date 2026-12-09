@@ -168,6 +168,11 @@ detector nor the current control logic is an independent freeze-protection
 system. The exchanger sensor is a manufacturer-only sensor and is not used
 for this water-temperature assessment.
 
+The operator reports that the HP circuit before the heat exchanger contains
+antifreeze rated to -28 °C, while the circuit after the heat exchanger
+contains softened water. The antifreeze rating does not establish a lower
+temperature limit for the softened-water circuit.
+
 ## Pilot observations
 
 These are observations of specific runs, not guarantees about other starting
